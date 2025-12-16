@@ -29,6 +29,8 @@ interface PolaroidsProps {
   uploadedPhotos: string[];
 }
 
+const POLAROID_SCALE = 0.8;
+
 interface PhotoData {
   id: number;
   url: string;
@@ -202,7 +204,7 @@ const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number }>
   });
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} scale={[POLAROID_SCALE, POLAROID_SCALE, POLAROID_SCALE]}>
       
       {/* The Hanging String (Visual only) - fades out at top */}
       <mesh position={[0, 1.2, -0.1]}>
