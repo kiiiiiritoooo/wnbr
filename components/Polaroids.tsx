@@ -27,6 +27,7 @@ const PHOTO_COUNT = 22; // How many polaroid frames to generate
 interface PolaroidsProps {
   mode: TreeMode;
   uploadedPhotos: string[];
+  handPosition?: { x: number; y: number; detected: boolean };
 }
 
 const POLAROID_SCALE = 0.8;
@@ -39,13 +40,14 @@ interface PhotoData {
   speed: number;
 }
 
-const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number }> = ({ data, mode, index }) => {
+const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number; handPosition?: { x: number; y: number; detected: boolean } }> = ({ data, mode, index, handPosition }) => {
   const groupRef = useRef<THREE.Group>(null);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const [error, setError] = useState(false);
   const animationProgressRef = useRef(0);
   const lastModeRef = useRef(mode);
   const startTimeRef = useRef<number | null>(null);
+  const handRotationRef = useRef({ yaw: 0, pitch: 0 });
 
   // Safe texture loading that won't crash the app if a file is missing
   useEffect(() => {
@@ -102,6 +104,17 @@ const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number }>
 
     const isFormed = mode === TreeMode.FORMED;
     const time = state.clock.elapsedTime;
+
+    // Smoothly map hand translation to rotation offsets
+    const targetYaw = handPosition?.detected
+      ? THREE.MathUtils.clamp((0.5 - handPosition.x) * 1.2, -0.6, 0.6)
+      : 0;
+    const targetPitch = handPosition?.detected
+      ? THREE.MathUtils.clamp((handPosition.y - 0.5) * 1.0, -0.4, 0.4)
+      : 0;
+
+    handRotationRef.current.yaw = THREE.MathUtils.damp(handRotationRef.current.yaw, targetYaw, 6, delta);
+    handRotationRef.current.pitch = THREE.MathUtils.damp(handRotationRef.current.pitch, targetPitch, 6, delta);
     
     if (isFormed) {
       // Return to tree position
@@ -168,17 +181,20 @@ const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number }>
         const swayAngle = Math.sin(time * 2.0 + swayOffset) * 0.08;
         // X-axis rotation for slight front-back tilt
         const tiltAngle = Math.cos(time * 1.5 + swayOffset) * 0.05;
-        
-        groupRef.current.rotateZ(swayAngle * delta * 5); // Apply over time or directly? 
-        // For stable sway, we add to the base rotation calculated above.
-        // But since we slerp quaternion, let's just add manual rotation after slerp?
-        // Easier: Set rotation directly based on dummy + sway.
-        
-        // Calculate the "perfect" rotation
+
         const currentRot = new THREE.Euler().setFromQuaternion(groupRef.current.quaternion);
-        groupRef.current.rotation.z = currentRot.z + swayAngle * 0.05; 
-        groupRef.current.rotation.x = currentRot.x + tiltAngle * 0.05;
-        
+        const handYaw = handRotationRef.current.yaw;
+        const handPitch = handRotationRef.current.pitch;
+        const handRoll = handYaw * 0.35;
+
+        const finalRotation = new THREE.Euler(
+          currentRot.x + tiltAngle * 0.05 + handPitch,
+          currentRot.y + handYaw,
+          currentRot.z + swayAngle * 0.05 + handRoll
+        );
+
+        groupRef.current.setRotationFromEuler(finalRotation);
+
     } else {
         // Chaos mode - smoothly face camera directly
       // Camera position relative to scene group: [0, 9, 20]
@@ -196,10 +212,19 @@ const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number }>
         // Add gentle floating wobble without affecting camera facing
         const wobbleX = Math.sin(time * 0.8 + swayOffset) * 0.02; // Slower and smaller wobble
         const wobbleZ = Math.cos(time * 0.6 + swayOffset) * 0.02;
-        
-        // Apply wobble while maintaining camera facing
-        groupRef.current.rotation.x += wobbleX;
-        groupRef.current.rotation.z += wobbleZ;
+
+        const currentRot = new THREE.Euler().setFromQuaternion(groupRef.current.quaternion);
+        const handYaw = handRotationRef.current.yaw;
+        const handPitch = handRotationRef.current.pitch;
+        const handRoll = handYaw * 0.35;
+
+        const finalRotation = new THREE.Euler(
+          currentRot.x + wobbleX + handPitch * 0.6,
+          currentRot.y + handYaw,
+          currentRot.z + wobbleZ + handRoll
+        );
+
+        groupRef.current.setRotationFromEuler(finalRotation);
       }
   });
 
@@ -253,7 +278,7 @@ const PolaroidItem: React.FC<{ data: PhotoData; mode: TreeMode; index: number }>
   );
 };
 
-export const Polaroids: React.FC<PolaroidsProps> = ({ mode, uploadedPhotos }) => {
+export const Polaroids: React.FC<PolaroidsProps> = ({ mode, uploadedPhotos, handPosition }) => {
   const photoData = useMemo(() => {
     // Don't render any photos if none are uploaded
     if (uploadedPhotos.length === 0) {
@@ -325,7 +350,7 @@ export const Polaroids: React.FC<PolaroidsProps> = ({ mode, uploadedPhotos }) =>
   return (
     <group>
       {photoData.map((data, i) => (
-        <PolaroidItem key={i} index={i} data={data} mode={mode} />
+        <PolaroidItem key={i} index={i} data={data} mode={mode} handPosition={handPosition} />
       ))}
     </group>
   );

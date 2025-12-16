@@ -214,7 +214,7 @@ export const Experience: React.FC<ExperienceProps> = ({ mode, handPosition, uplo
       <group position={[0, -6, 0]} ref={treeGroupRef}>
         <Ornaments mode={mode} count={600} />
         <Foliage mode={mode} count={5000} />
-        <Polaroids mode={mode} uploadedPhotos={uploadedPhotos} />
+        <Polaroids mode={mode} uploadedPhotos={uploadedPhotos} handPosition={handPosition} />
         <TreeStar mode={mode} age={age} />
         
         {/* Floor Reflections */}
